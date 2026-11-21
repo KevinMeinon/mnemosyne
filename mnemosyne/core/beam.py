@@ -13012,6 +13012,10 @@ class BeamMemory:
                     if os.environ.get("MNEMOSYNE_POLYPHONIC_RECALL", "0") == "1"
                     else False
                 ),
+                # Same predicate as the dense-voice inclusion check in
+                # recall(): flipping the opt-in must never replay a cached
+                # result computed under the other setting.
+                "dense_include_consolidated": _env_truthy("MNEMOSYNE_DENSE_INCLUDE_CONSOLIDATED"),
                 "query_intent": os.environ.get("MNEMOSYNE_QUERY_INTENT", "0") == "1",
                 # Invalidate the old permissive fallback only for cached
                 # recall with the optional fact arm enabled.
