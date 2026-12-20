@@ -1,4 +1,9 @@
+import os
+from pathlib import Path
 import sqlite3
+import subprocess
+import sys
+from contextlib import closing
 
 import pytest
 
@@ -241,3 +246,77 @@ def test_cli_diagnose_skipped_repair_dry_run_does_not_exit(monkeypatch):
     cli.cmd_diagnose(["--repair-vec-working", "--dry-run"])
 
     assert run_diagnostics_calls == [{"repair_vec_working": True, "dry_run": True}]
+
+
+def _run_cold_process(data_dir, script, *args):
+    env = {
+        **os.environ,
+        "MNEMOSYNE_DATA_DIR": str(data_dir),
+        "MNEMOSYNE_NO_EMBEDDINGS": "1",
+        "HERMES_HOME": str(data_dir / "hermes"),
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", script, *map(str, args)],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("existing_default", [False, True])
+def test_vec_working_dry_run_does_not_initialize_another_bank(tmp_path, existing_default):
+    default_dir = tmp_path / "default"
+    default_dir.mkdir()
+    default_db = default_dir / "mnemosyne.db"
+    if existing_default:
+        with closing(sqlite3.connect(default_db)) as conn:
+            conn.execute("CREATE TABLE sentinel (value TEXT)")
+            conn.execute("INSERT INTO sentinel VALUES ('unchanged')")
+            conn.commit()
+    before = default_db.read_bytes() if existing_default else None
+
+    target = tmp_path / "target.db"
+    init_db(target)
+    _run_cold_process(
+        default_dir,
+        """
+from pathlib import Path
+import sys
+from mnemosyne import diagnose
+
+diagnose.LOG_DIR = Path(sys.argv[2])
+summary = diagnose.run_diagnostics(
+    repair_vec_working=True, dry_run=True, db_path=Path(sys.argv[1])
+)
+checks = {entry["check"]: entry["status"] for entry in summary["entries"]}
+assert Path(checks["db_path"]) == Path(sys.argv[1]).resolve(), checks
+assert checks["vec_working_repair_status"] == "dry_run", checks
+""",
+        target,
+        tmp_path / "logs",
+    )
+
+    if existing_default:
+        assert default_db.read_bytes() == before
+    else:
+        assert not default_db.exists()
+
+
+def test_cold_memory_import_leaves_database_initialization_to_first_write(tmp_path):
+    _run_cold_process(
+        tmp_path,
+        """
+import os
+from pathlib import Path
+from mnemosyne.core import memory
+
+db_path = Path(os.environ["MNEMOSYNE_DATA_DIR"]) / "mnemosyne.db"
+assert not db_path.exists()
+memory_id = memory.remember("A synthetic first-write marker.")
+assert db_path.is_file()
+assert memory.get(memory_id)["content"] == "A synthetic first-write marker."
+""",
+    )

@@ -458,8 +458,8 @@ def _run_cold_release_probe(root: Path, import_mode: str, path_mode: str, entry:
 def test_cold_release_closes_the_original_worker_handle(tmp_path, import_mode, path_mode, entry):
     """Cleanup must release the handle the worker opened, not a replacement.
 
-    ``mnemosyne.core.memory`` runs ``init_db()`` at import time, which opens a
-    connection for the default database and republishes it into ``beam``'s
+    ``mnemosyne.core.memory`` used to run ``init_db()`` at import time, opening a
+    connection for the default database and republishing it into ``beam``'s
     thread-local cache. A release that imported that module therefore closed
     the import's replacement and reported success (matching default path), or
     closed nothing at all (different default path), while the worker's original
