@@ -2,7 +2,7 @@
 
 Explicit, opt-in inverse of ``_get_connection``. This module exists so the
 release can be reached without importing ``mnemosyne.core.memory``: that module
-runs ``init_db()`` while it is being imported, which opens a connection for the
+previously ran ``init_db()`` while it was being imported, which opens a connection for the
 default database and republishes it into this thread's ``mnemosyne.core.beam``
 cache. A release helper that imported it therefore inspected a cache the import
 had already rewritten -- the original worker handle survived while the helper
@@ -78,9 +78,7 @@ def close_thread_connection(db_path=None, *, allow_main_thread: bool = False) ->
     handle a live alias may still use. Only an explicit call from the owner may
     release it (mnemosyne#1163).
 
-    Calling this never imports ``mnemosyne.core.memory``, so cleanup cannot run
-    that module's import-time ``init_db()`` and displace the handle it is about
-    to close.
+    Calling this only inspects the caches of modules already imported.
 
     Args:
         db_path: Database whose cached connection to close. Defaults to the
